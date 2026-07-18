@@ -5,7 +5,6 @@ const Allocator = std.mem.Allocator;
 const http = std.http;
 const Uri = std.Uri;
 const fmt = std.fmt;
-const fs = std.fs;
 
 const lib = @import("../lib.zig");
 const client_impl = @import("../client/implementation.zig");
@@ -208,21 +207,9 @@ pub const ObjectUploader = struct {
         content_type: []const u8,
         file_path: []const u8,
     ) !void {
-        // Open the file
-        const file = try fs.cwd().openFile(file_path, .{});
-        defer file.close();
-
-        // Get file size
-        const file_size = try file.getEndPos();
-
-        // Allocate buffer and read file
-        const buffer = try self.client.allocator.alloc(u8, file_size);
+        const io = self.client.io;
+        const buffer = try std.Io.Dir.cwd().readFileAlloc(io, file_path, self.client.allocator, .unlimited);
         defer self.client.allocator.free(buffer);
-
-        const bytes_read = try file.readAll(buffer);
-        if (bytes_read != file_size) {
-            return error.IncompleteRead;
-        }
 
         // Upload the binary data
         try putObject(self.client, bucket_name, key, content_type, buffer);
@@ -249,7 +236,7 @@ pub const ObjectUploader = struct {
         key: []const u8,
         data: anytype,
     ) !void {
-        var writer = std.io.Writer.Allocating.init(self.client.allocator);
+        var writer = std.Io.Writer.Allocating.init(self.client.allocator);
         defer writer.deinit();
 
         // Serialize to JSON
@@ -269,7 +256,11 @@ test "upload different types" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     var uploader = ObjectUploader.init(test_client);
@@ -311,7 +302,11 @@ test "list objects basic" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Create test bucket and objects
@@ -371,7 +366,11 @@ test "list objects with prefix" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Create test bucket and objects
@@ -425,7 +424,11 @@ test "list objects pagination" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Create test bucket and objects
@@ -494,7 +497,11 @@ test "list objects error cases" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test non-existent bucket
@@ -522,7 +529,11 @@ test "object operations" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test basic object lifecycle
@@ -548,7 +559,11 @@ test "object operations error handling" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test object not found
@@ -574,7 +589,11 @@ test "object operations with large data" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Create large test data (1MB)
@@ -606,7 +625,11 @@ test "object operations with custom endpoint" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test object operations with custom endpoint
@@ -630,7 +653,11 @@ test "object key validation" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test various invalid object keys
@@ -678,7 +705,11 @@ test "list objects empty bucket" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Create empty bucket
@@ -702,7 +733,11 @@ test "list objects with multiple prefixes" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     const bucket_name = "test-prefix-bucket";
@@ -775,7 +810,11 @@ test "list objects pagination with various sizes" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     const bucket_name = "test-pagination-bucket";
@@ -867,7 +906,11 @@ test "list objects with special characters in prefix" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     const bucket_name = "test-special-chars";
@@ -924,7 +967,11 @@ test "ObjectUploader basic functionality" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Create test bucket
@@ -989,7 +1036,11 @@ test "ObjectUploader file operations" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Create test bucket
@@ -1004,21 +1055,17 @@ test "ObjectUploader file operations" {
     const test_filename = "test-upload.txt";
 
     // Create temporary directory for test files
-    std.fs.cwd().makeDir("tmp") catch |err| switch (err) {
+    std.Io.Dir.cwd().createDir(io, "tmp", .default_dir) catch |err| switch (err) {
         error.PathAlreadyExists => {},
         else => return err,
     };
-    defer std.fs.cwd().deleteTree("tmp") catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, "tmp") catch {};
 
     // Create and write test file
     const file_path = try std.fs.path.join(allocator, &[_][]const u8{ "tmp", test_filename });
     defer allocator.free(file_path);
 
-    {
-        const file = try std.fs.cwd().createFile(file_path, .{});
-        defer file.close();
-        try file.writeAll(test_content);
-    }
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = file_path, .data = test_content });
 
     // Test file upload
     try uploader.uploadFile(bucket_name, "uploaded.txt", "text/plain", file_path);
@@ -1041,7 +1088,11 @@ test "ObjectUploader error cases" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     var uploader = ObjectUploader.init(test_client);
@@ -1074,7 +1125,11 @@ test "ObjectUploader with custom endpoint" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     var uploader = ObjectUploader.init(test_client);

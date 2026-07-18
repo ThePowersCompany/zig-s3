@@ -159,7 +159,7 @@ pub fn createCanonicalRequest(self: *Self, alloc: Allocator, method: []const u8,
 
 // Called from presign(), expects an arena allocator
 fn buildPercentEncodedQuery(alloc: Allocator, params: []const [2][]const u8) ![]const u8 {
-    var aw: std.io.Writer.Allocating = try .initCapacity(alloc, 512);
+    var aw: std.Io.Writer.Allocating = try .initCapacity(alloc, 512);
     defer aw.deinit();
 
     for (params, 0..) |param, i| {
@@ -234,8 +234,9 @@ fn buildQuery(self: *Self, alloc: Allocator) ![]const u8 {
     return try query.toOwnedSlice(alloc);
 }
 
-/// Presigns the GET Policy
-pub fn presign(self: *Self) ![]const u8 {
+/// Presigns the GET Policy.
+/// `io` is only used for the current time when `request.timestamp` is null.
+pub fn presign(self: *Self, io: std.Io) ![]const u8 {
     var arena: ArenaAllocator = .init(self._alloc);
     defer arena.deinit();
     const alloc: Allocator = arena.allocator();
@@ -243,7 +244,7 @@ pub fn presign(self: *Self) ![]const u8 {
     const config = self.config;
     const request = self.request;
 
-    const timestamp = request.timestamp orelse std.time.timestamp();
+    const timestamp = request.timestamp orelse std.Io.Clock.now(.real, io).toSeconds();
 
     const dt = UtcDateTime.init(timestamp);
     const date_str = try dt.formatAmzDate(alloc);
@@ -267,7 +268,7 @@ pub fn presign(self: *Self) ![]const u8 {
         .port = true,
     })});
 
-    var aw: std.io.Writer.Allocating = try .initCapacity(alloc, 512);
+    var aw: std.Io.Writer.Allocating = try .initCapacity(alloc, 512);
 
     try aw.writer.print(
         "{f}",
@@ -698,7 +699,11 @@ test "get_policy presign" {
     var tp = try buildTestPolicy(alloc, 1369353600, 86400);
     defer tp.deinit(alloc);
 
-    const presigned_get_url = try tp.policy.presign();
+    var threaded: std.Io.Threaded = .init(alloc, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    const presigned_get_url = try tp.policy.presign(io);
     defer alloc.free(presigned_get_url);
 
     const expected_presigned_get_url = "https://examplebucket.s3.amazonaws.com/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host&X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404";

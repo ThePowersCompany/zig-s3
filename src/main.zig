@@ -31,10 +31,10 @@ const std = @import("std");
 const s3 = @import("s3/lib.zig");
 const dotenv = @import("dotenv");
 
-fn loadEnvVars() !s3.S3Config {
+fn loadEnvVars(io: std.Io) !s3.S3Config {
     const heapAlloc = std.heap.page_allocator;
 
-    const env_map = try dotenv.getDataFrom(heapAlloc, ".env");
+    const env_map = try dotenv.loadFromAlloc(heapAlloc, io, ".env", .{});
 
     const access_key = env_map.get("MINIO_ACCESS_KEY") orelse
         return error.MissingAccessKey;
@@ -44,28 +44,33 @@ fn loadEnvVars() !s3.S3Config {
         return error.MissingEndpoint;
 
     return s3.S3Config{
-        .access_key_id = access_key.?,
-        .secret_access_key = secret_key.?,
-        .endpoint = endpoint.?,
+        .access_key_id = access_key,
+        .secret_access_key = secret_key,
+        .endpoint = endpoint,
     };
 }
 
 pub fn main() !void {
     // Get allocator
-    std.log.info("Initializing GeneralPurposeAllocator", .{});
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    std.log.info("Initializing DebugAllocator", .{});
+    var gpa: std.heap.DebugAllocator(.{}) = .init;
     defer if (gpa.deinit() == .leak) {
         std.log.warn("Memory allocator leaked", .{});
     };
     const allocator = gpa.allocator();
 
+    // Set up the I/O implementation
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
     // Initialize S3 client
     std.log.info("Loading environment variables for S3 configuration", .{});
-    const config = try loadEnvVars();
+    const config = try loadEnvVars(io);
     std.log.info("Environment variables loaded successfully", .{});
 
     std.log.info("Initializing S3 client", .{});
-    var client = try s3.S3Client.init(allocator, config);
+    var client = try s3.S3Client.init(allocator, io, config);
     defer client.deinit();
     std.log.info("S3 client initialized successfully", .{});
 
@@ -88,12 +93,13 @@ pub fn main() !void {
 
     // Print bucket information
     var stdout_buffer: [1024]u8 = undefined;
-    var stdout_writer = std.fs.File.stdout().writer(&stdout_buffer);
+    var stdout_writer = std.Io.File.stdout().writer(io, &stdout_buffer);
     const stdout = &stdout_writer.interface;
     try stdout.writeAll("\nAvailable buckets:\n");
     for (buckets) |bucket| {
         std.log.info("Bucket found: {s}", .{bucket.name});
         try stdout.print("- {s}\n", .{bucket.name});
     }
+    try stdout.flush();
     std.log.info("Bucket information printed", .{});
 }

@@ -47,7 +47,6 @@ const Allocator = std.mem.Allocator;
 const crypto = std.crypto;
 const fmt = std.fmt;
 const mem = std.mem;
-const time = std.time;
 
 const UtcDateTime = @import("time.zig").UtcDateTime;
 
@@ -74,18 +73,13 @@ pub const SigningParams = struct {
     headers: std.StringHashMap([]const u8),
     /// Request body (or null)
     body: ?[]const u8 = null,
-    /// Request timestamp (or null for current time)
-    /// When null, the current time will be used
-    timestamp: ?i64 = null,
+    /// Request timestamp (Unix seconds); must match the x-amz-date header
+    timestamp: i64,
 };
 
 /// Sign an S3 request using AWS Signature Version 4
 pub fn signRequest(allocator: Allocator, credentials: Credentials, params: SigningParams) ![]const u8 {
-    // Use current time if no timestamp provided
-    const timestamp = params.timestamp orelse blk: {
-        const now = std.time.timestamp();
-        break :blk @as(i64, @intCast(now));
-    };
+    const timestamp = params.timestamp;
     const dt = UtcDateTime.init(timestamp);
 
     // Get the date string in the correct format (YYYYMMDD)
@@ -250,43 +244,6 @@ fn createCanonicalRequest(allocator: Allocator, params: SigningParams) ![]const 
     return canonical.toOwnedSlice(allocator);
 }
 
-/// Get credential scope string
-fn getCredentialScope(allocator: Allocator, credentials: Credentials, timestamp: i64) ![]const u8 {
-    const dt = UtcDateTime.init(timestamp);
-    const date = try dt.formatAmzDate(allocator);
-    defer allocator.free(date);
-
-    return fmt.allocPrint(
-        allocator,
-        "{s}/{s}/{s}/aws4_request",
-        .{
-            date,
-            credentials.region,
-            credentials.service,
-        },
-    );
-}
-
-/// Get signed headers string
-fn getSignedHeaders(allocator: Allocator, headers: std.StringHashMap([]const u8)) ![]const u8 {
-    var header_names = std.ArrayList([]const u8).init(allocator);
-    defer header_names.deinit();
-
-    var it = headers.iterator();
-    while (it.next()) |entry| {
-        try header_names.append(entry.key_ptr.*);
-    }
-
-    // Sort header names
-    std.mem.sortUnstable([]const u8, header_names.items, {}, struct {
-        fn lessThan(_: void, a: []const u8, b: []const u8) bool {
-            return std.mem.lessThan(u8, a, b);
-        }
-    }.lessThan);
-
-    return std.mem.join(allocator, ";", header_names.items);
-}
-
 /// Create string to sign.
 /// Format: AWS4-HMAC-SHA256\n
 ///         TIMESTAMP\n
@@ -339,43 +296,6 @@ pub fn calculateSignature(
     return std.fmt.allocPrint(allocator, "{x}", .{hmac});
 }
 
-/// Create final authorization header value
-fn createAuthorizationHeader(
-    allocator: Allocator,
-    credentials: Credentials,
-    signature: []const u8,
-    timestamp: i64,
-) ![]const u8 {
-    const dt = UtcDateTime.init(timestamp);
-    const date = try dt.formatAmzDate(allocator);
-    defer allocator.free(date);
-
-    return fmt.allocPrint(
-        allocator,
-        "AWS4-HMAC-SHA256 Credential={s}/{s}/{s}/{s}/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature={s}",
-        .{
-            credentials.access_key,
-            date,
-            credentials.region,
-            credentials.service,
-            signature,
-        },
-    );
-}
-
-// Helper functions
-
-fn normalizePath(allocator: Allocator, path: []const u8) ![]const u8 {
-    // TODO: Implement proper URI normalization
-    return allocator.dupe(u8, path);
-}
-
-fn createCanonicalQueryString(allocator: Allocator, path: []const u8) ![]const u8 {
-    // TODO: Implement query string sorting and encoding
-    _ = path;
-    return allocator.dupe(u8, "");
-}
-
 /// Calculate SHA256 hash of payload
 pub fn hashPayload(allocator: Allocator, payload: []const u8) ![]const u8 {
     var hash: [crypto.hash.sha2.Sha256.digest_length]u8 = undefined;
@@ -411,15 +331,6 @@ pub fn deriveSigningKey(
     crypto.auth.hmac.sha2.HmacSha256.create(&k_signing, "aws4_request", &k_service);
 
     return allocator.dupe(u8, &k_signing);
-}
-
-/// Calculate HMAC-SHA256 of a message using a key
-fn hmacSha256(allocator: Allocator, key: []const u8, message: []const u8) ![]const u8 {
-    var hmac: [crypto.auth.hmac.sha2.HmacSha256.mac_length]u8 = undefined;
-    crypto.auth.hmac.sha2.HmacSha256.create(&hmac, message, key);
-
-    // Convert to hex string
-    return std.fmt.allocPrint(allocator, "{s}", .{std.fmt.fmtSliceHexLower(&hmac)});
 }
 
 test "AWS Signature V4" {

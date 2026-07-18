@@ -17,10 +17,10 @@ const TestError = error{
     // ... other errors ...
 };
 
-fn loadEnvVars() !s3.S3Config {
+fn loadEnvVars(io: std.Io) !s3.S3Config {
     const heapAlloc = std.heap.page_allocator;
 
-    const env_map = try dotenv.getDataFrom(heapAlloc, ".env");
+    const env_map = try dotenv.loadFromAlloc(heapAlloc, io, ".env", .{});
 
     const access_key = env_map.get("MINIO_ACCESS_KEY") orelse
         return error.MissingAccessKey;
@@ -30,26 +30,34 @@ fn loadEnvVars() !s3.S3Config {
         return error.MissingEndpoint;
 
     return s3.S3Config{
-        .access_key_id = access_key.?,
-        .secret_access_key = secret_key.?,
-        .endpoint = endpoint.?,
+        .access_key_id = access_key,
+        .secret_access_key = secret_key,
+        .endpoint = endpoint,
     };
 }
 
 test "load env vars" {
-    const config = try loadEnvVars();
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    const config = try loadEnvVars(io);
     std.debug.print("Loaded S3 Config: {?s}\n", .{config.endpoint});
 }
 
 test "initialize client" {
     std.debug.print("\n=== Starting client initialization test ===\n", .{});
 
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
     std.debug.print("Loading env vars...\n", .{});
-    const config = try loadEnvVars();
+    const config = try loadEnvVars(io);
     std.debug.print("Loaded config with endpoint: {?s}\n", .{config.endpoint});
 
     std.debug.print("Initializing client...\n", .{});
-    var client = try s3.S3Client.init(allocator, config);
+    var client = try s3.S3Client.init(allocator, io, config);
     defer client.deinit();
 
     std.debug.print("Client initialized successfully\n", .{});
@@ -58,9 +66,13 @@ test "initialize client" {
 test "validate endpoint" {
     std.debug.print("\n=== Starting endpoint validation test ===\n", .{});
 
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
     // Initialize client
     std.debug.print("Loading env vars...\n", .{});
-    const config = try loadEnvVars();
+    const config = try loadEnvVars(io);
     std.debug.print("Loaded config with endpoint: {?s}\n", .{config.endpoint});
 
     // Validate endpoint is not empty and accessible
@@ -95,13 +107,17 @@ test "validate endpoint" {
 test "create simple bucket" {
     std.debug.print("\n=== Starting simple bucket creation test ===\n", .{});
 
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
     // Initialize client
     std.debug.print("Loading env vars...\n", .{});
-    const config = try loadEnvVars();
+    const config = try loadEnvVars(io);
     std.debug.print("Loaded config with endpoint: {?s}\n", .{config.endpoint});
 
     std.debug.print("Initializing client...\n", .{});
-    var client = try s3.S3Client.init(allocator, config);
+    var client = try s3.S3Client.init(allocator, io, config);
     defer client.deinit();
     std.debug.print("Client initialized successfully\n", .{});
 
@@ -150,7 +166,11 @@ test "post policy" {
     };
     const bucket_name = "integration-test-bucket-123";
 
-    var policy = s3.PostPolicy.expires_in(allocator, 60);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var policy = s3.PostPolicy.expires_in(allocator, io, 60);
     defer policy.deinit();
     try policy.setBucket(bucket_name);
     try policy.setKey("my-key");
@@ -158,7 +178,7 @@ test "post policy" {
     try policy.setContentLengthRange(1, 8 * 1024 * 1024); // 8MB max
     try policy.add(.{ .variable = .{ .@"x-amz-checksum-algorithm" = .SHA256 }, .match = .{ .exact = "base64 hash" } });
 
-    var presigned = try policy.presign(&config, .{});
+    var presigned = try policy.presign(&config, io, .{});
     defer presigned.deinit();
 
     const policy_base64 = presigned.form_data.get("policy").?;

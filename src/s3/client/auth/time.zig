@@ -2,7 +2,6 @@
 const std = @import("std");
 const Allocator = std.mem.Allocator;
 const fmt = std.fmt;
-const time = std.time;
 
 pub const UtcDateTime = struct {
     year: u32,
@@ -51,8 +50,8 @@ pub const UtcDateTime = struct {
         };
     }
 
-    pub fn now() UtcDateTime {
-        return .init(std.time.timestamp());
+    pub fn now(io: std.Io) UtcDateTime {
+        return .init(std.Io.Clock.now(.real, io).toSeconds());
     }
 
     /// Format timestamp in ISO standard YYYY-MM-DD'T'HH:MI:SS'Z'

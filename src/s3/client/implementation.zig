@@ -5,8 +5,6 @@ const Allocator = std.mem.Allocator;
 const http = std.http;
 const Uri = std.Uri;
 const fmt = std.fmt;
-const time = std.time;
-const tls = std.crypto.tls;
 const HttpClient = http.Client;
 
 const lib = @import("../lib.zig");
@@ -41,7 +39,7 @@ pub const S3Config = struct {
             return error.EmptyEndpoint;
         }
         if (self.path_style) {
-            var writer: std.io.Writer.Allocating = try .initCapacity(alloc, endpoint.len + 1 + bucket_name.len);
+            var writer: std.Io.Writer.Allocating = try .initCapacity(alloc, endpoint.len + 1 + bucket_name.len);
             defer writer.deinit();
             try writer.writer.writeAll(endpoint);
             if (endpoint[endpoint.len - 1] != '/') {
@@ -65,6 +63,8 @@ pub const S3Config = struct {
 pub const S3Client = struct {
     /// Memory allocator used for dynamic allocations
     allocator: Allocator,
+    /// I/O implementation used for networking, TLS certificate loading, and clocks
+    io: std.Io,
     /// Client configuration
     config: S3Config,
     /// HTTP client for making requests
@@ -73,23 +73,20 @@ pub const S3Client = struct {
     /// Initialize a new S3 client with the given configuration.
     /// Caller owns the returned client and must call deinit when done.
     /// Memory is allocated for the client instance.
-    pub fn init(allocator: Allocator, config: S3Config) !*S3Client {
+    pub fn init(allocator: Allocator, io: std.Io, config: S3Config) !*S3Client {
         const self = try allocator.create(S3Client);
+        errdefer allocator.destroy(self);
 
-        // Initialize HTTP client
+        // Root certificates are loaded lazily by the client on first HTTPS request.
         var client = HttpClient{
             .allocator = allocator,
+            .io = io,
         };
-
-        // Load system root certificates for HTTPS
-        if (!HttpClient.disable_tls) {
-            try client.ca_bundle.rescan(allocator);
-        }
-
         errdefer client.deinit();
 
         self.* = .{
             .allocator = allocator,
+            .io = io,
             .config = config,
             .http_client = client,
         };
@@ -109,7 +106,7 @@ pub const S3Client = struct {
         content_type: ?[]const u8 = null,
         response: struct {
             head: ?*http.Client.Response.Head = null,
-            body: ?*std.io.Writer = null,
+            body: ?*std.Io.Writer = null,
         } = .{},
     };
 
@@ -155,7 +152,7 @@ pub const S3Client = struct {
         try headers.put("x-amz-content-sha256", content_hash);
 
         // Get current timestamp and format it properly
-        const timestamp: i64 = std.time.timestamp();
+        const timestamp: i64 = std.Io.Clock.now(.real, self.io).toSeconds();
 
         // Format current time as x-amz-date header
         const amz_date = try UtcDateTime.init(timestamp).formatAmz(self.allocator);
@@ -259,7 +256,11 @@ test "S3Client request signing" {
         .endpoint = "http://localhost:9000",
     };
 
-    var client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var client = try S3Client.init(allocator, io, config);
     defer client.deinit();
 
     var head: http.Client.Response.Head = undefined;
@@ -303,7 +304,11 @@ test "S3Client initialization" {
         .endpoint = "http://localhost:9000",
     };
 
-    var client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var client = try S3Client.init(allocator, io, config);
     defer client.deinit();
 
     try std.testing.expectEqualStrings("minioadmin", client.config.access_key_id);
@@ -320,7 +325,11 @@ test "S3Client custom endpoint" {
         .endpoint = "http://localhost:9000",
     };
 
-    var client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var client = try S3Client.init(allocator, io, config);
     defer client.deinit();
 
     try std.testing.expectEqualStrings("http://localhost:9000", client.config.endpoint.?);
@@ -335,7 +344,11 @@ test "S3Client request with body" {
         .endpoint = "http://localhost:9000",
     };
 
-    var client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var client = try S3Client.init(allocator, io, config);
     defer client.deinit();
 
     const uri = try Uri.parse("https://example.s3.amazonaws.com/test.txt");
@@ -376,7 +389,11 @@ test "S3Client error handling" {
         .endpoint = "http://localhost:9000",
     };
 
-    var client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var client = try S3Client.init(allocator, io, config);
     defer client.deinit();
 
     const uri = try Uri.parse("https://example.s3.amazonaws.com/test.txt");

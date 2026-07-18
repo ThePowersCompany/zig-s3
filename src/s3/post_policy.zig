@@ -186,8 +186,8 @@ pub fn expires_at(alloc: Allocator, unix_timestamp_secs: i64) Self {
 }
 
 /// Create a POST Policy that expires in a certain number of seconds from now.
-pub fn expires_in(alloc: Allocator, seconds: u64) Self {
-    return .expires_at(alloc, std.time.timestamp() + @as(i64, @intCast(seconds)));
+pub fn expires_in(alloc: Allocator, io: std.Io, seconds: u64) Self {
+    return .expires_at(alloc, std.Io.Clock.now(.real, io).toSeconds() + @as(i64, @intCast(seconds)));
 }
 
 pub fn deinit(self: *Self) void {
@@ -223,7 +223,7 @@ pub fn setKey(self: *Self, key: []const u8) !void {
 
 /// Set object name prefix
 pub fn setKeyStartsWith(self: *Self, prefix: []const u8) !void {
-    return self.add(.{ .variable = .key, .match = .{ .starts_with = prefix } });
+    return self.add(.{ .variable = .key, .match = .{ .@"starts-with" = prefix } });
 }
 
 /// Set content type
@@ -233,7 +233,7 @@ pub fn setContentType(self: *Self, key: []const u8) !void {
 
 /// Set content type prefix
 pub fn setContentTypeStartsWith(self: *Self, prefix: []const u8) !void {
-    return self.add(.{ .variable = .@"Content-Type", .match = .{ .starts_with = prefix } });
+    return self.add(.{ .variable = .@"Content-Type", .match = .{ .@"starts-with" = prefix } });
 }
 
 /// Set content disposition
@@ -271,13 +271,14 @@ pub const Presigned = struct {
     }
 };
 
-/// Presigns the POST Policy
-pub fn presign(self: *Self, config: *const S3Config, opts: PresignOptions) !Presigned {
+/// Presigns the POST Policy.
+/// `io` provides the current time for the x-amz-date condition.
+pub fn presign(self: *Self, config: *const S3Config, io: std.Io, opts: PresignOptions) !Presigned {
     var arena: ArenaAllocator = .init(self._alloc);
     errdefer arena.deinit();
     const alloc: Allocator = arena.allocator();
 
-    const dt = UtcDateTime.now();
+    const dt = UtcDateTime.now(io);
     const date_str = try dt.formatAmzDate(alloc);
     defer alloc.free(date_str);
 
@@ -299,7 +300,7 @@ pub fn presign(self: *Self, config: *const S3Config, opts: PresignOptions) !Pres
     const policy: []const u8 = base64: {
         const policy_json = try std.json.Stringify.valueAlloc(alloc, self, .{});
         defer alloc.free(policy_json);
-        var aw: std.io.Writer.Allocating = .init(alloc);
+        var aw: std.Io.Writer.Allocating = .init(alloc);
         defer aw.deinit();
         try std.base64.standard.Encoder.encodeWriter(&aw.writer, policy_json);
         break :base64 try aw.toOwnedSlice();

@@ -2,11 +2,11 @@
     .name = .zig_s3,
     .version = "0.2.0",
     .fingerprint = 0xf58a772c84221497,
-    .minimum_zig_version = "0.15.1",
+    .minimum_zig_version = "0.16.0",
     .dependencies = .{
         .dotenv = .{
-            .url = "git+https://github.com/dying-will-bullet/dotenv?ref=master#82a53e32b25371ab255f150aee089e5f8ffba8c1",
-            .hash = "dotenv-0.2.2-ikMfwBB3AAC89NhL0EVbn6mRYA5z4fec8PcNKJ-P8m16",
+            .url = "git+https://github.com/dying-will-bullet/dotenv?ref=master#f6dff7ce2c39ceaafd00114c7d0674376cd82b87",
+            .hash = "dotenv-0.3.0-hfaNFtm3AACGiIZx5jDPHB4Q1QGs9BEMKH-sq32ZxRXa",
         },
     },
     .paths = .{

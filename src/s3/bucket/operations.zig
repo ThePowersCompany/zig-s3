@@ -41,7 +41,7 @@ pub fn createBucket(self: *S3Client, bucket_name: []const u8) !void {
     ) else null;
     defer if (body) |b| self.allocator.free(b);
 
-    var response = std.io.Writer.Allocating.init(self.allocator);
+    var response = std.Io.Writer.Allocating.init(self.allocator);
     defer response.deinit();
 
     const res = try self.request(.PUT, try Uri.parse(uri_str), .{ .body = body orelse "", .response = .{ .body = &response.writer } });
@@ -326,7 +326,11 @@ test "bucket operations" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test basic bucket lifecycle
@@ -343,7 +347,11 @@ test "bucket operations error handling" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test invalid bucket name
@@ -369,7 +377,11 @@ test "bucket operations with custom endpoint" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test bucket operations with custom endpoint
@@ -387,7 +399,11 @@ test "bucket name validation" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test various invalid bucket names
@@ -431,7 +447,11 @@ test "list buckets" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Create some test buckets
@@ -473,7 +493,11 @@ test "list buckets with custom endpoint" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // List buckets from custom endpoint
@@ -502,7 +526,11 @@ test "list buckets error handling" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test with invalid credentials
@@ -521,7 +549,11 @@ test "bucket lifecycle with validation" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test bucket creation with valid name
@@ -585,7 +617,11 @@ test "bucket operations with special characters" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test bucket names with various special characters
@@ -653,7 +689,11 @@ test "bucket operations concurrency" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Create multiple buckets concurrently
@@ -707,7 +747,11 @@ test "bucket operations error cases" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test deleting non-existent bucket
@@ -748,7 +792,11 @@ test "bucket operations with empty strings" {
         .endpoint = "http://localhost:9000",
     };
 
-    var test_client = try S3Client.init(allocator, config);
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
+    var test_client = try S3Client.init(allocator, io, config);
     defer test_client.deinit();
 
     // Test empty bucket name
@@ -782,7 +830,11 @@ test "bucket operations region handling" {
             .region = region,
         };
 
-        var test_client = try S3Client.init(allocator, config);
+        var threaded: std.Io.Threaded = .init(allocator, .{});
+        defer threaded.deinit();
+        const io = threaded.io();
+
+        var test_client = try S3Client.init(allocator, io, config);
         defer test_client.deinit();
 
         const bucket_name = try fmt.allocPrint(

@@ -8,8 +8,13 @@
 //! const S3Client = @import("s3").S3Client;
 //! const S3Config = @import("s3").S3Config;
 //!
+//! // Set up an I/O implementation (shared across the application)
+//! var threaded: std.Io.Threaded = .init(allocator, .{});
+//! defer threaded.deinit();
+//! const io = threaded.io();
+//!
 //! // Initialize client
-//! var client = try S3Client.init(allocator, .{
+//! var client = try S3Client.init(allocator, io, .{
 //!     .access_key_id = "your-key",
 //!     .secret_access_key = "your-secret",
 //! });
@@ -85,15 +90,17 @@ pub const S3Client = struct {
     ///
     /// Arguments:
     ///     allocator: Memory allocator for the client
+    ///     io: I/O implementation (e.g. from std.Io.Threaded) used for
+    ///         networking and clocks; must outlive the client
     ///     config: S3 configuration including credentials
     ///
     /// Returns: Initialized S3Client
     ///
     /// Errors:
     ///     OutOfMemory: If client allocation fails
-    pub fn init(allocator: std.mem.Allocator, config: S3Config) !S3Client {
+    pub fn init(allocator: std.mem.Allocator, io: std.Io, config: S3Config) !S3Client {
         return S3Client{
-            .inner = try client.S3Client.init(allocator, config),
+            .inner = try client.S3Client.init(allocator, io, config),
         };
     }
 

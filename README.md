@@ -43,7 +43,7 @@ S3-compatible services.
 
 ## 🔧 Prerequisites
 
-- Zig 0.13.0 or newer
+- Zig 0.16.0 or newer
 - For integration testing: Docker (optional, for running MinIO)
 
 ## 📥 Installation
@@ -81,12 +81,17 @@ const std = @import("std");
 const s3 = @import("s3");
 
 pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa: std.heap.DebugAllocator(.{}) = .init;
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
+    // Set up an I/O implementation (shared across the application)
+    var threaded: std.Io.Threaded = .init(allocator, .{});
+    defer threaded.deinit();
+    const io = threaded.io();
+
     // Initialize client
-    var client = try s3.S3Client.init(allocator, .{
+    var client = try s3.S3Client.init(allocator, io, .{
         .access_key_id = "your-key",
         .secret_access_key = "your-secret",
         // Optional: Use with MinIO or other S3-compatible services
@@ -110,7 +115,7 @@ pub fn main() !void {
 The main client interface for S3 operations.
 
 ```zig
-const client = try s3.S3Client.init(allocator, .{
+const client = try s3.S3Client.init(allocator, io, .{
     .access_key_id = "your-key",
     .secret_access_key = "your-secret",
     .endpoint = "http://localhost:9000", // Optional, for S3-compatible services
@@ -191,7 +196,7 @@ tests.
 
 ## 🛠️ Development
 
-- Written in Zig 0.13.0
+- Written in Zig 0.16.0
 - Uses only standard library (no external dependencies)
 - Memory safe with proper allocation and cleanup
 - Follows Zig style guide and best practices
